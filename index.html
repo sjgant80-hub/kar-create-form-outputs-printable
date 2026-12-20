@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kar-create-form-outputs-printable · built by Kar</title>
+<style>
+body{font:16px/1.55 system-ui,sans-serif;max-width:860px;margin:0 auto;padding:24px;color:#1b1b1b;background:#fbfaf7}
+h1{font-size:1.6em;margin:.2em 0}h2{font-size:1.15em;margin-top:1.4em}
+section{background:#fff;border:1px solid #e3e0d8;border-radius:10px;padding:14px 18px;margin:14px 0}
+label{display:block;font-weight:600;margin:.7em 0 .2em}select,textarea,button{font:inherit}
+textarea{width:100%;min-height:90px;box-sizing:border-box}
+button{margin-top:10px;padding:8px 18px;border-radius:8px;border:1px solid #222;background:#222;color:#fff;cursor:pointer}
+pre{background:#f3f1ec;padding:12px;border-radius:8px;white-space:pre-wrap;word-break:break-word;min-height:2em}
+@media (prefers-color-scheme:dark){body{background:#151515;color:#eee}section{background:#1e1e1e;border-color:#333}pre{background:#262626}}
+</style>
+</head>
+<body>
+<h1>kar-create-form-outputs-printable</h1>
+<p><strong>What it is:</strong> Create a single‑page HTML form that outputs a printable card representing each submitted answer. Users can turn their responses into a fallkard‑style card. First step: Start by building a basic fallform page that collects a short text input. Why: It lets people quickly prototype interactive surveys that become tangible game cards, bridging data collection and playful presentation.</p>
+<section>
+<h2>Start here</h2>
+<ol>
+<li>Pick one of the tool's functions in the list below.</li>
+<li>Type its inputs as JSON values separated by commas, for example <code>"some text", 3</code> or <code>{"a": 1}</code>.</li>
+<li>Press <strong>Run</strong>. The answer appears underneath. A bad input gets a plain answer back, not a crash.</li>
+</ol>
+<label for="fn">Function</label>
+<select id="fn"></select>
+<label for="args">Inputs (JSON values, comma separated)</label>
+<textarea id="args" spellcheck="false"></textarea>
+<button id="run" type="button">Run</button>
+<pre id="out" aria-live="polite"></pre>
+</section>
+<section>
+<h2>How it works</h2>
+<p>The logic is one small file of pure functions (<code>kernel.mjs</code>): no network, no storage, nothing sent anywhere. This page carries that same file, copied in byte for byte, so what runs here is exactly the code the tests check. The tests were put through a mutation gate (the code broken on purpose, one point at a time) and caught every break before the page was published.</p>
+</section>
+<section>
+<h2>Limits</h2>
+<ul>
+<li>This is the first, smallest working piece of the idea, not the whole of it.</li>
+<li>It was built by Kar unattended, at night; a person has not reviewed it.</li>
+<li>It keeps nothing: no account, no server, no storage. Close the page and the inputs are gone.</li>
+</ul>
+</section>
+<p><small>Built by Kar for AI Native Solutions. Source and tests: <a href="https://github.com/sjgant80-hub/kar-create-form-outputs-printable">github.com/sjgant80-hub/kar-create-form-outputs-printable</a>.</small></p>
+<script type="module">
+// kernel.mjs
+// Pure utility functions for a minimal “fallform” → “fallkard” pipeline.
+// No external imports – everything is self‑contained and side‑effect free.
+
+const _htmlEscapes = {
+	'&': '&amp;',
+	'<': '&lt;',
+	'>': '&gt;',
+	'"': '&quot;',
+	"'": '&#39;'
+};
+
+/**
+ * Escape a string for safe insertion into HTML.
+ * @param {any} raw
+ * @returns {{ok:boolean, value?:string, why?:string}}
+ */
+export function escapeHTML(raw) {
+	if (typeof raw !== 'string') {
+		return { ok: false, why: 'input must be a string' };
+	}
+	const escaped = raw.replace(/[&<>"']/g, ch => _htmlEscapes[ch]);
+	return { ok: true, value: escaped };
+}
+
+/**
+ * Validate that a piece of text is a non‑empty string of at most `max` characters.
+ * @param {any} txt
+ * @param {number} [max=200]
+ * @returns {{ok:boolean, why?:string}}
+ */
+export function validateText(txt, max = 200) {
+	if (typeof txt !== 'string') {
+		return { ok: false, why: 'not a string' };
+	}
+	if (txt.trim().length === 0) {
+		return { ok: false, why: 'empty after trim' };
+	}
+	if (txt.length > max) {
+		return { ok: false, why: `exceeds ${max} characters` };
+	}
+	return { ok: true };
+}
+
+/**
+ * Build a minimal printable card HTML fragment from a validated answer.
+ * The card has a title, body and a tiny footer.
+ * @param {{title:string, body:string}} data
+ * @returns {{ok:boolean, html?:string, why?:string}}
+ */
+export function createCard(data) {
+	// Basic shape check
+	if (typeof data !== 'object' || data === null) {
+		return { ok: false, why: 'data must be an object' };
+	}
+	const { title, body } = data;
+
+	const vt = validateText(title, 50);
+	if (!vt.ok) return { ok: false, why: `title: ${vt.why}` };
+	const vb = validateText(body, 500);
+	if (!vb.ok) return { ok: false, why: `body: ${vb.why}` };
+
+	const escTitle = escapeHTML(title);
+	const escBody = escapeHTML(body);
+	if (!escTitle.ok) return { ok: false, why: `title escape: ${escTitle.why}` };
+	if (!escBody.ok) return { ok: false, why: `body escape: ${escBody.why}` };
+
+	const html = `
+<div class="fallkard" style="border:1px solid #333;padding:0.8rem;margin:0.5rem;font-family:sans-serif;max-width:300px;">
+	<h2 style="margin:0 0 0.4rem 0;font-size:1.2rem;">${escTitle.value}</h2>
+	<p style="margin:0;font-size:1rem;white-space:pre-wrap;">${escBody.value}</p>
+	<footer style="margin-top:0.4rem;font-size:0.8rem;color:#666;text-align:right;">fallkard</footer>
+</div>`.trim();
+
+	return { ok: true, html };
+}
+
+/**
+ * Convert a plain object (e.g. FormData entries) into the shape expected by `createCard`.
+ * Only the fields `title` and `body` are kept; extra keys are ignored.
+ * @param {Record<string,any>} raw
+ * @returns {{ok:boolean, data?:{title:string,body:string}, why?:string}}
+ */
+export function normalizeForm(raw) {
+	if (typeof raw !== 'object' || raw === null) {
+		return { ok: false, why: 'raw must be an object' };
+	}
+	const title = raw.title;
+	const body = raw.body;
+	if (title === undefined) return { ok: false, why: 'missing title' };
+	if (body === undefined) return { ok: false, why: 'missing body' };
+	return { ok: true, data: { title, body } };
+}
+
+{
+const kar$fns={"escapeHTML":typeof escapeHTML==='function'?escapeHTML:null,"validateText":typeof validateText==='function'?validateText:null,"createCard":typeof createCard==='function'?createCard:null,"normalizeForm":typeof normalizeForm==='function'?normalizeForm:null};
+const kar$sel=document.getElementById('fn'),kar$args=document.getElementById('args'),kar$out=document.getElementById('out');
+for(const kar$n of Object.keys(kar$fns)){if(kar$fns[kar$n]){const kar$o=document.createElement('option');kar$o.textContent=kar$n;kar$sel.appendChild(kar$o);}}
+if(!kar$sel.options.length){kar$out.textContent='This build exports no function to run.';}
+document.getElementById('run').addEventListener('click',async()=>{
+try{const kar$a=kar$args.value.trim();const kar$v=await kar$fns[kar$sel.value](...(kar$a?JSON.parse('['+kar$a+']'):[]));kar$out.textContent=typeof kar$v==='string'?kar$v:JSON.stringify(kar$v,null,2);}
+catch(kar$e){kar$out.textContent='Could not run: '+kar$e.message;}
+});
+}
+</script>
+</body>
+</html>
